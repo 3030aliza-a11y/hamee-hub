@@ -20,7 +20,7 @@
 const SHEET_ID = "";
 const ss_ = () => SHEET_ID ? SpreadsheetApp.openById(SHEET_ID) : SpreadsheetApp.getActive();
 const ADMIN_KEY = "DOI-THANH-MA-BI-MAT";
-const TABLES = ["members", "fees", "care", "events", "applications", "settings", "site", "news"];
+const TABLES = ["members", "fees", "care", "events", "applications", "settings", "site", "news", "edits", "b2b"];
 
 function doGet(e) {
   const p = e.parameter || {};
@@ -63,7 +63,7 @@ function doGet(e) {
   if (p.key !== ADMIN_KEY) return json({ error: "sai_ma_khoa" });
   if (p.action === "dump") {
     const out = {};
-    TABLES.concat(["public_regs", "public_edits"]).forEach(t => out[t] = readTable(t));
+    TABLES.concat(["public_regs", "public_edits", "public_b2b"]).forEach(t => out[t] = readTable(t));
     return json(out);
   }
   return json({ ok: true });
@@ -91,6 +91,14 @@ function doPost(e) {
     const keys = ["rid", "eventId", "eventTitle", "date", "name", "org", "phone", "email", "mid", "qty", "unit", "amount", "paid", "checked"];
     if (sh.getLastRow() === 0) sh.appendRow(keys);
     sh.appendRow(keys.map(k => { const v = d.reg[k]; return v === undefined || v === null ? "" : (/^0\d+/.test(String(v)) ? "'" + v : v); }));
+    return json({ ok: true });
+  }
+  // Supplier Day: doanh nghiệp đặt lịch gặp Buyer (không cần mã khoá)
+  if (d.action === "b2b") {
+    const sh = sheetOf("public_b2b");
+    const keys = ["bid", "eventId", "eventTitle", "buyerId", "buyerName", "slot", "mid", "org", "name", "phone", "email", "products", "profile", "date"];
+    if (sh.getLastRow() === 0) sh.appendRow(keys);
+    sh.appendRow(keys.map(k => { const v = (d.bk || {})[k]; return v === undefined || v === null ? "" : (/^0\d+|^\d{1,2}:\d{2}/.test(String(v)) ? "'" + v : String(v).slice(0, 2000)); }));
     return json({ ok: true });
   }
   if (d.key !== ADMIN_KEY) return json({ error: "sai_ma_khoa" });
@@ -174,7 +182,9 @@ function writeTable(name, rows) {
     if (x === undefined || x === null) return "";
     if (typeof x === "object") return JSON.stringify(x);
     if (typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x)) return "'" + x;   // giữ nguyên dạng ngày
-    if (typeof x === "string" && /^0\d+/.test(x)) return "'" + x;                 // giữ số 0 đầu SĐT
+    if (typeof x === "string" && /^0\d+/.test(x)) return "'" + x;
+    if (typeof x === "string" && /^\d{1,2}:\d{2}/.test(x)) return "'" + x;
+    if (typeof x === "string" && /^\d{4}-\d{2}-\d{2} \d/.test(x)) return "'" + x;     // giữ ngày giờ dạng chữ              // giữ giờ dạng chữ (09:00)                 // giữ số 0 đầu SĐT
     return x;
   })));
   sh.getRange(1, 1, data.length, keys.length).setValues(data);
